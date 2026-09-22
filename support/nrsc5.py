@@ -6,6 +6,7 @@ import math
 import os
 import platform
 import socket
+from typing import Any, ClassVar, Protocol, TypeVarTuple
 
 
 class Mode(enum.Enum):
@@ -687,10 +688,17 @@ class NRSC5Error(Exception):
     pass
 
 
-class NRSC5:
-    libnrsc5 = None
+CallbackArgs = TypeVarTuple("CallbackArgs")
 
-    def _load_library(self):
+
+class NRSC5Callback(Protocol[*CallbackArgs]):
+    def __call__(self, evt_type: EventType, evt: Any, *args: *CallbackArgs) -> None:
+        ...
+
+class NRSC5[*CallbackArgs]:
+    libnrsc5: ClassVar[ctypes.CDLL] | None = None
+
+    def _load_library(self) -> None:
         if NRSC5.libnrsc5 is None:
             if platform.system() == "Windows":
                 dll_dir = os.add_dll_directory(os.path.dirname(__file__))
@@ -704,7 +712,6 @@ class NRSC5:
             NRSC5.libnrsc5 = ctypes.cdll.LoadLibrary(lib_name)
             if platform.system() == "Windows":
                 dll_dir.close()
-            self.radio = ctypes.c_void_p()
 
     @staticmethod
     def _decode(string):
@@ -713,7 +720,7 @@ class NRSC5:
         return string.decode()
 
     @staticmethod
-    def _timestruct_to_datetime(ts):
+    def _timestruct_to_datetime(ts: ctypes._Pointer[_TimeStruct]) -> datetime.datetime:
         return datetime.datetime(
             ts.contents.tm_year + 1900,
             ts.contents.tm_mon + 1,
@@ -721,11 +728,11 @@ class NRSC5:
             ts.contents.tm_hour,
             ts.contents.tm_min,
             ts.contents.tm_sec,
-            tzinfo=datetime.timezone.utc
+            tzinfo=datetime.UTC
         )
 
-    def _callback_wrapper(self, c_evt):
-        c_evt = c_evt.contents
+    def _callback_wrapper(self, c_evt_ptr: ctypes._Pointer[_Event]):
+        c_evt = c_evt_ptr.contents
         evt = None
 
         try:
@@ -763,7 +770,7 @@ class NRSC5:
                 xhdr = XHDR(None if id3.xhdr.mime == 0 else MIMEType(id3.xhdr.mime),
                             None if id3.xhdr.param == -1 else id3.xhdr.param,
                             None if id3.xhdr.lot == -1 else id3.xhdr.lot)
-            comments = []
+            comments: list[Comment] = []
             comment_ptr = id3.comments
             while comment_ptr:
                 c = comment_ptr.contents
@@ -791,7 +798,7 @@ class NRSC5:
             service_ptr = c_evt.u.sig.services
             while service_ptr:
                 service = service_ptr.contents
-                components = []
+                components: list[SIGComponent] = []
                 component_ptr = service.components
                 audio_component = None
                 while component_ptr:
@@ -851,7 +858,7 @@ class NRSC5:
             if not math.isnan(sis.latitude):
                 latitude, longitude, altitude = sis.latitude, sis.longitude, sis.altitude
 
-            audio_services = []
+            audio_services: list[SISAudioService] = []
             audio_service_ptr = sis.audio_services
             while audio_service_ptr:
                 asd = audio_service_ptr.contents
@@ -859,14 +866,14 @@ class NRSC5:
                                                       ProgramType(asd.type), asd.sound_exp))
                 audio_service_ptr = asd.next
 
-            data_services = []
+            data_services: list[SISDataService] = []
             data_service_ptr = sis.data_services
             while data_service_ptr:
                 dsd = data_service_ptr.contents
                 data_services.append(SISDataService(Access(dsd.access), ServiceDataType(dsd.type), dsd.mime_type))
                 data_service_ptr = dsd.next
 
-            alert_categories = []
+            alert_categories: list[AlertCategory] = []
             if sis.alert_category1 >= 1:
                 alert_categories.append(AlertCategory(sis.alert_category1))
             if sis.alert_category2 >= 1:
@@ -900,7 +907,7 @@ class NRSC5:
             evt = SISDataService(Access(dsd.access), ServiceDataType(dsd.type), dsd.mime_type)
         elif evt_type == EventType.EMERGENCY_ALERT:
             emergency_alert = c_evt.u.emergency_alert
-            categories = []
+            categories: list[AlertCategory] = []
             if emergency_alert.category1 >= 1:
                 categories.append(AlertCategory(emergency_alert.category1))
             if emergency_alert.category2 >= 1:
@@ -957,149 +964,149 @@ class NRSC5:
 
         self.callback(evt_type, evt, *self.callback_args)
 
-    def __init__(self, callback, callback_args=()):
+    def __init__(self, callback: NRSC5Callback[*CallbackArgs], callback_args: tuple[*CallbackArgs] = ()):
         self._load_library()
-        self.radio = ctypes.c_void_p()
-        self.callback = callback
-        self.callback_args = callback_args
+        self.radio: ctypes.c_void_p | ctypes._Pointer = ctypes.c_void_p()
+        self.callback: NRSC5Callback[*CallbackArgs] = callback
+        self.callback_args: tuple[*CallbackArgs] = callback_args
 
     @staticmethod
-    def get_version():
+    def get_version() -> str:
         version = ctypes.c_char_p()
         NRSC5.libnrsc5.nrsc5_get_version(ctypes.byref(version))
         return version.value.decode()
 
     @staticmethod
-    def service_data_type_name(service_data_type):
+    def service_data_type_name(service_data_type: ServiceDataType) -> str:
         name = ctypes.c_char_p()
         NRSC5.libnrsc5.nrsc5_service_data_type_name(service_data_type.value, ctypes.byref(name))
         return name.value.decode()
 
     @staticmethod
-    def program_type_name(program_type):
+    def program_type_name(program_type: ProgramType) -> str:
         name = ctypes.c_char_p()
         NRSC5.libnrsc5.nrsc5_program_type_name(program_type.value, ctypes.byref(name))
         return name.value.decode()
 
     @staticmethod
-    def alert_category_name(category):
+    def alert_category_name(category: AlertCategory) -> str:
         name = ctypes.c_char_p()
         NRSC5.libnrsc5.nrsc5_alert_category_name(category.value, ctypes.byref(name))
         return name.value.decode()
 
-    def open(self, device_index):
+    def open(self, device_index) -> None:
         result = NRSC5.libnrsc5.nrsc5_open(ctypes.byref(self.radio), device_index)
         if result != 0:
             raise NRSC5Error("Failed to open RTL-SDR.")
         self._set_callback()
 
-    def open_pipe(self):
+    def open_pipe(self) -> None:
         result = NRSC5.libnrsc5.nrsc5_open_pipe(ctypes.byref(self.radio))
         if result != 0:
             raise NRSC5Error("Failed to open pipe.")
         self._set_callback()
 
-    def open_rtltcp(self, host, port):
+    def open_rtltcp(self, host: str | None, port: int | None) -> None:
         s = socket.create_connection((host, port))
         result = NRSC5.libnrsc5.nrsc5_open_rtltcp(ctypes.byref(self.radio), s.detach())
         if result != 0:
             raise NRSC5Error("Failed to open rtl_tcp.")
         self._set_callback()
 
-    def _check_session(self):
+    def _check_session(self) -> None:
         if not self.radio:
             raise NRSC5Error("No session opened. Call open(), open_pipe(), or open_rtltcp() first.")
 
-    def close(self):
+    def close(self) -> None:
         self._check_session()
         NRSC5.libnrsc5.nrsc5_close(self.radio)
         self.radio = ctypes.c_void_p()
 
-    def start(self):
+    def start(self) -> None:
         self._check_session()
         NRSC5.libnrsc5.nrsc5_start(self.radio)
 
-    def stop(self):
+    def stop(self) -> None:
         self._check_session()
         NRSC5.libnrsc5.nrsc5_stop(self.radio)
 
-    def set_mode(self, mode):
+    def set_mode(self, mode: Mode) -> None:
         self._check_session()
         NRSC5.libnrsc5.nrsc5_set_mode(self.radio, mode.value)
 
-    def set_bias_tee(self, on):
+    def set_bias_tee(self, on) -> None:
         self._check_session()
         result = NRSC5.libnrsc5.nrsc5_set_bias_tee(self.radio, on)
         if result != 0:
             raise NRSC5Error("Failed to set bias-T.")
 
-    def set_direct_sampling(self, on):
+    def set_direct_sampling(self, on) -> None:
         self._check_session()
         result = NRSC5.libnrsc5.nrsc5_set_direct_sampling(self.radio, on)
         if result != 0:
             raise NRSC5Error("Failed to set direct sampling.")
 
-    def set_freq_correction(self, ppm_error):
+    def set_freq_correction(self, ppm_error: int) -> None:
         self._check_session()
         result = NRSC5.libnrsc5.nrsc5_set_freq_correction(self.radio, ppm_error)
         if result != 0:
             raise NRSC5Error("Failed to set frequency correction.")
 
-    def get_frequency(self):
+    def get_frequency(self) -> float:
         self._check_session()
         frequency = ctypes.c_float()
         NRSC5.libnrsc5.nrsc5_get_frequency(self.radio, ctypes.byref(frequency))
         return frequency.value
 
-    def set_frequency(self, freq):
+    def set_frequency(self, freq: float) -> None:
         self._check_session()
         result = NRSC5.libnrsc5.nrsc5_set_frequency(self.radio, ctypes.c_float(freq))
         if result != 0:
             raise NRSC5Error("Failed to set frequency.")
 
-    def get_gain(self):
+    def get_gain(self) -> float:
         self._check_session()
         gain = ctypes.c_float()
         NRSC5.libnrsc5.nrsc5_get_gain(self.radio, ctypes.byref(gain))
         return gain.value
 
-    def set_gain(self, gain):
+    def set_gain(self, gain: float) -> None:
         self._check_session()
         result = NRSC5.libnrsc5.nrsc5_set_gain(self.radio, ctypes.c_float(gain))
         if result != 0:
             raise NRSC5Error("Failed to set gain.")
 
-    def set_auto_gain(self, enabled):
+    def set_auto_gain(self, enabled) -> None:
         self._check_session()
         NRSC5.libnrsc5.nrsc5_set_auto_gain(self.radio, int(enabled))
 
-    def _set_callback(self):
-        def callback_closure(evt, opaque):
+    def _set_callback(self) -> None:
+        def callback_closure(evt: ctypes._Pointer[_Event], opaque):
             self._callback_wrapper(evt)
 
         self.callback_func = ctypes.CFUNCTYPE(None, ctypes.POINTER(_Event), ctypes.c_void_p)(callback_closure)
         NRSC5.libnrsc5.nrsc5_set_callback(self.radio, self.callback_func, None)
 
-    def pipe_samples_cu8(self, samples):
+    def pipe_samples_cu8(self, samples: bytes) -> None:
         result = NRSC5.libnrsc5.nrsc5_pipe_samples_cu8(self.radio, samples, len(samples))
         if result != 0:
             raise NRSC5Error("Failed to pipe samples.")
 
-    def pipe_samples_cs16(self, samples):
+    def pipe_samples_cs16(self, samples: bytes) -> None:
         if len(samples) % 2 != 0:
             raise NRSC5Error("len(samples) must be a multiple of 2.")
         result = NRSC5.libnrsc5.nrsc5_pipe_samples_cs16(self.radio, samples, len(samples) // 2)
         if result != 0:
             raise NRSC5Error("Failed to pipe samples.")
 
-    def pipe_samples_cf32(self, samples):
+    def pipe_samples_cf32(self, samples: bytes) -> None:
         if len(samples) % 8 != 0:
             raise NRSC5Error("len(samples) must be a multiple of 8.")
         result = NRSC5.libnrsc5.nrsc5_pipe_samples_cf32(self.radio, samples, len(samples) // 4)
         if result != 0:
             raise NRSC5Error("Failed to pipe samples.")
 
-    def reset(self):
+    def reset(self) -> None:
         self._check_session()
         result = NRSC5.libnrsc5.nrsc5_reset(self.radio)
         if result != 0:

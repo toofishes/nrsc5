@@ -8,6 +8,7 @@ import signal
 import sys
 import threading
 import wave
+from typing import Any
 
 import pyaudio
 
@@ -32,13 +33,13 @@ class NRSC5CLI:
         self.audio_errors = 0
         signal.signal(signal.SIGINT, self._signal_handler)
 
-    def _signal_handler(self, sig, frame):
+    def _signal_handler(self, sig, frame) -> None:
         logging.info("Stopping...")
         self.interrupted = True
         with self.device_condition:
             self.device_condition.notify()
 
-    def parse_args(self):
+    def parse_args(self) -> None:
         parser = argparse.ArgumentParser(description="Receive NRSC-5 signals.")
         input_group = parser.add_mutually_exclusive_group()
         parser.add_argument("-v", action="version", version="nrsc5 revision " + self.nrsc5_version)
@@ -73,7 +74,7 @@ class NRSC5CLI:
             else:
                 self.args.iq_input_format = "cu8"
 
-    def run(self):
+    def run(self) -> None:
         logging.basicConfig(level=self.args.l * 10,
                             format="%(asctime)s %(message)s",
                             datefmt="%H:%M:%S")
@@ -169,7 +170,7 @@ class NRSC5CLI:
         if self.args.dump_hdc:
             self.hdc_output.close()
 
-    def audio_worker(self):
+    def audio_worker(self) -> None:
         audio = pyaudio.PyAudio()
         try:
             index = audio.get_default_output_device_info()["index"]
@@ -195,7 +196,7 @@ class NRSC5CLI:
             stream.close()
         audio.terminate()
 
-    def adts_header(self, length):
+    def adts_header(self, length: int) -> bytes:
         length += 7
         return bytes([
             0xff,
@@ -207,7 +208,7 @@ class NRSC5CLI:
             0xfc
         ])
 
-    def format_am_flags(self, evt):
+    def format_am_flags(self, evt: nrsc5.Sync) -> str:
         parts = [f'Digital bandwidth: {"reduced" if evt.rdbi else "full"}']
         if not evt.rdbi:
             if evt.psmi != 2:
@@ -216,7 +217,7 @@ class NRSC5CLI:
             parts.append(f'PIDS power: {"high" if evt.hppi else "low"}')
         return ", ".join(parts)
 
-    def callback(self, evt_type, evt):
+    def callback(self, evt_type: nrsc5.EventType, evt: Any) -> None:
         if evt_type == nrsc5.EventType.LOST_DEVICE:
             logging.info("Lost device")
             with self.device_condition:
