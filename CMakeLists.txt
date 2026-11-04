@@ -27,6 +27,14 @@ if (HOST_TRIPLE)
     set (HOST_TRIPLE_ARG "--host=${HOST_TRIPLE}")
 endif()
 
+# FFTW's config.sub expects the GNU canonical name (aarch64-apple-darwin...),
+# but AppleClang's -dumpmachine reports arm64-apple-darwin..., which older
+# config.sub does not recognize. Map it so the bundled FFTW configure succeeds.
+set (FFTW_HOST_TRIPLE "${HOST_TRIPLE}")
+if (FFTW_HOST_TRIPLE MATCHES "^arm64-apple")
+    string (REGEX REPLACE "^arm64" "aarch64" FFTW_HOST_TRIPLE "${FFTW_HOST_TRIPLE}")
+endif ()
+
 message (STATUS "Building for ${HOST_TRIPLE}")
 
 find_program (AUTOCONF autoconf)
@@ -108,7 +116,7 @@ if (NOT USE_SYSTEM_FFTW)
         URL_HASH SHA256=56c932549852cddcfafdab3820b0200c7742675be92179e59e6215b340e26467
         PREFIX ${FFTW_PREFIX}
 
-        CONFIGURE_COMMAND ${FFTW_PREFIX}/src/fftw_external/configure ${HOST_TRIPLE_ARG} --prefix=${FFTW_PREFIX} --enable-float --enable-static --disable-shared --enable-sse2 --enable-avx --enable-avx2 --with-our-malloc
+        CONFIGURE_COMMAND ${FFTW_PREFIX}/src/fftw_external/configure ${FFTW_HOST_TRIPLE} --prefix=${FFTW_PREFIX} --enable-float --enable-static --disable-shared --enable-neon --enable-armv8-cntvct-el0 --with-our-malloc
     )
 
     add_library (fftw3f STATIC IMPORTED)
@@ -144,7 +152,14 @@ if (NOT USE_SYSTEM_LIBUSB)
     set_property (TARGET libusb PROPERTY IMPORTED_LOCATION "${LIBUSB_PREFIX}/lib/libusb-1.0.a")
 
     set (LIBUSB_BUILTIN libusb_external)
-    set (LIBUSB_LIBRARIES libusb)
+    if (CMAKE_SYSTEM_NAME MATCHES Darwin)
+        find_library(CORE_FOUNDATION_FRAMEWORK CoreFoundation)
+        find_library(IOKIT_FRAMEWORK IOKit)
+        find_library(SECURITY_FRAMEWORK Security)
+        set (LIBUSB_LIBRARIES libusb ${CORE_FOUNDATION_FRAMEWORK} ${IOKIT_FRAMEWORK} ${SECURITY_FRAMEWORK})
+    else()
+        set (LIBUSB_LIBRARIES libusb)
+    endif()
     set (RTLSDR_CMAKE_ARGS
         -DCMAKE_PREFIX_PATH:STRING=${LIBUSB_PREFIX}
     )
@@ -173,7 +188,7 @@ if (NOT USE_SYSTEM_RTLSDR)
     endif ()
 
     add_library (rtlsdr STATIC IMPORTED)
-    set_property (TARGET rtlsdr PROPERTY IMPORTED_LOCATION "${RTLSDR_PREFIX}/lib/librtlsdr_static.a")
+    set_property (TARGET rtlsdr PROPERTY IMPORTED_LOCATION "${RTLSDR_PREFIX}/lib/librtlsdr.a")
     add_dependencies (rtlsdr rtlsdr_external)
 
     set (RTL_SDR_INCLUDE_DIRS "${RTLSDR_PREFIX}/include")
