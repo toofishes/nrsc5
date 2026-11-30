@@ -100,10 +100,11 @@ static void adjust_ref(sync_t *st, unsigned int ref, int cfo)
 
     for (n = 0; n < BLKSZ; n++)
     {
-        float error = cargf(st->buffer[ref][n] * st->buffer[ref][n] * cexpf(-I * 2 * st->costas_phase[ref])) * 0.5;
+        float complex rot = cexpf(-I * st->costas_phase[ref]);
+        float error = cargf(st->buffer[ref][n] * st->buffer[ref][n] * rot * rot) * 0.5f;
 
         st->phases[ref][n] = st->costas_phase[ref];
-        st->buffer[ref][n] *= cexpf(-I * st->costas_phase[ref]);
+        st->buffer[ref][n] *= rot;
 
         st->costas_freq[ref] += st->beta * error;
         if (st->costas_freq[ref] > 0.5) st->costas_freq[ref] = 0.5;
@@ -262,20 +263,35 @@ static float calc_smag(sync_t *st, unsigned int ref)
 
 static void adjust_data(sync_t *st, unsigned int lower, unsigned int upper)
 {
-    float smag0, smag19;
-    smag0 = calc_smag(st, lower);
-    smag19 = calc_smag(st, upper);
+    float smag0 = calc_smag(st, lower);
+    float smag19 = calc_smag(st, upper);
 
     for (int n = 0; n < BLKSZ; n++)
     {
         float complex upper_phase = cexpf(st->phases[upper][n] * I);
         float complex lower_phase = cexpf(st->phases[lower][n] * I);
+        float upper_cos = crealf(upper_phase);
+        float upper_sin = cimagf(upper_phase);
+        float lower_cos = crealf(lower_phase);
+        float lower_sin = cimagf(lower_phase);
 
         for (int k = 1; k < PARTITION_WIDTH_FM; k++)
         {
-            // average phase difference
-            float complex C = CMPLXF(PARTITION_WIDTH_FM, PARTITION_WIDTH_FM) / (k * smag19 * upper_phase + (PARTITION_WIDTH_FM - k) * smag0 * lower_phase);
-            // adjust sample
+            /* Linearly interpolate between the two reference magnitudes. */
+            float upper_weight = k * smag19;
+            float lower_weight = (PARTITION_WIDTH_FM - k) * smag0;
+
+            /* Weighted sum of the two reference phasors: x + jy */
+            float x = upper_weight * upper_cos + lower_weight * lower_cos;
+            float y = upper_weight * upper_sin + lower_weight * lower_sin;
+
+            /* (P + jP) / (x + jy) = P * ((x + y) + j(x - y)) / (x^2 + y^2).
+             * x^2 + y^2 is computed directly (always >= 0) instead of via
+             * the expanded a^2 + b^2 + 2ab*cos(diff), which cancels
+             * catastrophically when the phasors nearly oppose each other. */
+            float scale = PARTITION_WIDTH_FM / (x * x + y * y);
+
+            float complex C = CMPLXF((x + y) * scale, (x - y) * scale);
             st->buffer[lower + k][n] *= C;
         }
     }
