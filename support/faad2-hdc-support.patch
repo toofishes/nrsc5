@@ -101,6 +101,30 @@ index f7d5f67..dbe1354 100644
  NEAACDECAPI void NeAACDecPostSeekReset(NeAACDecHandle hDecoder, long frame);
 
  NEAACDECAPI void NeAACDecClose(NeAACDecHandle hDecoder);
+diff --git a/libfaad/codebook/hcb_11.h b/libfaad/codebook/hcb_11.h
+--- a/libfaad/codebook/hcb_11.h
++++ b/libfaad/codebook/hcb_11.h
+@@ -100,7 +100,7 @@
+  *
+  * Gives size of codeword and actual data (x,y,v,w)
+  */
+-static hcb_2_pair hcb11_2[374] = {
++static const hcb_2_pair hcb11_2[374] = {
+     /* 4 */
+     { 4,  0,  0 },
+     { 4,  1,  1 },
+diff --git a/libfaad/codebook/hcb_sf.h b/libfaad/codebook/hcb_sf.h
+--- a/libfaad/codebook/hcb_sf.h
++++ b/libfaad/codebook/hcb_sf.h
+@@ -31,7 +31,7 @@
+ /* Binary search huffman table HCB_SF */
+ 
+ 
+-static uint8_t hcb_sf[241][2] = {
++static const uint8_t hcb_sf[241][2] = {
+     { /*   0 */  1, 2 },
+     { /*   1 */  60, 0 },
+     { /*   2 */  1, 2 },
 diff --git a/libfaad/bits.c b/libfaad/bits.c
 index 110c9dc..ee37aff 100644
 --- a/libfaad/bits.c
@@ -164,10 +188,10 @@ diff --git a/libfaad/decoder.c b/libfaad/decoder.c
 index de3b169..731ebe8 100644
 --- a/libfaad/decoder.c
 +++ b/libfaad/decoder.c
-@@ -350,6 +350,13 @@ long NeAACDecInit(NeAACDecHandle hpDecoder,
+@@ -353,4 +353,11 @@ long NeAACDecInit(NeAACDecHandle hpDecoder,
      if (!*samplerate)
          return -1;
-
+ 
 +#ifdef HDC
 +    if (hDecoder->config.defObjectType == HDC_LC)
 +    {
@@ -175,10 +199,8 @@ index de3b169..731ebe8 100644
 +    }
 +#endif
 +
- #if (defined(PS_DEC) || defined(DRM_PS))
-     /* check if we have a mono file */
-     if (*channels == 1)
-@@ -529,6 +536,38 @@ char NeAACDecInitDRM(NeAACDecHandle *hpDecoder,
+     hDecoder->channelConfiguration = *channels;
+@@ -518,6 +525,38 @@ char NeAACDecInitDRM(NeAACDecHandle *hpDecoder,
  }
  #endif
 
@@ -217,7 +239,7 @@ index de3b169..731ebe8 100644
  void NeAACDecClose(NeAACDecHandle hpDecoder)
  {
      uint8_t i;
-@@ -987,7 +1026,20 @@ static void* aac_frame_decode(NeAACDecStruct *hDecoder,
+@@ -983,7 +1022,20 @@ static void* aac_frame_decode(NeAACDecStruct *hDecoder,
          DRM_aac_scalable_main_element(hDecoder, hInfo, &ld, &hDecoder->pce, hDecoder->drc);
      } else {
  #endif
@@ -250,7 +272,7 @@ index 1a24aca..5cea492 100644
 +/* macros */
 +#define IS_HDC(num_subsamples) ((num_subsamples) == 32)
 +
- /* type definitaions */
+ /* type definitions */
  typedef const int8_t (*drm_ps_huff_tab)[2];
 
 @@ -225,6 +228,30 @@ static const real_t pan_pow_2_30_neg[8][5] = {
