@@ -241,7 +241,7 @@ if (USE_FAAD2)
             faad2_external
             TIMEOUT 120
             GIT_REPOSITORY "https://github.com/knik0/faad2.git"
-            GIT_TAG 2.11.2
+            GIT_TAG 2.11.4
             PREFIX ${FAAD2_PREFIX}
 
             UPDATE_COMMAND ""
