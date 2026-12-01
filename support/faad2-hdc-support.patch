@@ -164,10 +164,10 @@ diff --git a/libfaad/decoder.c b/libfaad/decoder.c
 index de3b169..731ebe8 100644
 --- a/libfaad/decoder.c
 +++ b/libfaad/decoder.c
-@@ -350,6 +350,13 @@ long NeAACDecInit(NeAACDecHandle hpDecoder,
+@@ -353,4 +353,11 @@ long NeAACDecInit(NeAACDecHandle hpDecoder,
      if (!*samplerate)
          return -1;
-
+ 
 +#ifdef HDC
 +    if (hDecoder->config.defObjectType == HDC_LC)
 +    {
@@ -175,10 +175,8 @@ index de3b169..731ebe8 100644
 +    }
 +#endif
 +
- #if (defined(PS_DEC) || defined(DRM_PS))
-     /* check if we have a mono file */
-     if (*channels == 1)
-@@ -529,6 +536,38 @@ char NeAACDecInitDRM(NeAACDecHandle *hpDecoder,
+     hDecoder->channelConfiguration = *channels;
+@@ -518,6 +525,38 @@ char NeAACDecInitDRM(NeAACDecHandle *hpDecoder,
  }
  #endif
 
@@ -217,7 +215,7 @@ index de3b169..731ebe8 100644
  void NeAACDecClose(NeAACDecHandle hpDecoder)
  {
      uint8_t i;
-@@ -987,7 +1026,20 @@ static void* aac_frame_decode(NeAACDecStruct *hDecoder,
+@@ -983,7 +1022,20 @@ static void* aac_frame_decode(NeAACDecStruct *hDecoder,
          DRM_aac_scalable_main_element(hDecoder, hInfo, &ld, &hDecoder->pce, hDecoder->drc);
      } else {
  #endif
@@ -250,7 +248,7 @@ index 1a24aca..5cea492 100644
 +/* macros */
 +#define IS_HDC(num_subsamples) ((num_subsamples) == 32)
 +
- /* type definitaions */
+ /* type definitions */
  typedef const int8_t (*drm_ps_huff_tab)[2];
 
 @@ -225,6 +228,30 @@ static const real_t pan_pow_2_30_neg[8][5] = {
